@@ -1,0 +1,264 @@
+{
+  "name": "My workflow 2",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        {},
+        {}
+      ],
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Loop over input items and add a new field called 'myNewField' to the JSON of each one\nreturn [\n  {\n    json: {\n      review_id: \"REV001\",\n      rating: 1,\n      text: \"My calls keep dropping after a few minutes. This happened three times today.\"\n    }\n  },\n  {\n    json: {\n      review_id: \"REV002\",\n      rating: 1,\n      text: \"I paid for call credit but my balance did not update. Please fix this.\"\n    }\n  },\n  {\n    json: {\n      review_id: \"REV003\",\n      rating: 5,\n      text: \"Very useful app. I can call my family abroad without any problems.\"\n    }\n  },\n  {\n    json: {\n      review_id: \"REV004\",\n      rating: 2,\n      text: \"I cannot log into my account after changing my phone.\"\n    }\n  },\n  {\n    json: {\n      review_id: \"REV005\",\n      rating: 3,\n      text: \"It would be nice if the app showed my call history in more detail.\"\n    }\n  },\n  {\n    json: {\n      review_id: \"REV002\",\n      rating: 1,\n      text: \"I paid for call credit but my balance did not update. Please fix this.\"\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        {},
+        {}
+      ],
+      "name": "App Reviews"
+    },
+    {
+      "parameters": {
+        "compare": "selectedFields",
+        "fieldsToCompare": "review_id",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        {},
+        {}
+      ],
+      "name": "Remove Duplicates"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are helping the Talk360 Support team triage customer app reviews.\n\nAnalyse the customer review below.\n\nReview ID:\n{{$json.review_id}}\n\nRating:\n{{$json.rating}}\n\nReview:\n{{$json.text}}\n\nYour task is to classify the review and prepare information that helps the correct team handle it.\n\nUse these classifications.\n\nSentiment:\n- positive\n- neutral\n- negative\n\nCategory:\n- call_quality\n- payment\n- account\n- pricing\n- technical_issue\n- feature_request\n- positive_feedback\n- other\n\nSeverity:\n- low: no urgent action is needed\n- medium: normal support issue\n- high: serious customer issue that should be reviewed soon\n- critical: major payment, security, account, or service problem that needs immediate attention\n\nSuggested team:\n- support: account issues and general customer support\n- finance: payment, credit, refund, or billing issues\n- product: feature requests and product feedback\n- operations: repeated service-quality or operational issues\n\nAlso:\n- detect the language of the review\n- write a short factual summary\n- write a short suggested reply for the Support team\n\nRules for the draft reply:\n- do not promise a refund\n- do not promise compensation\n- do not claim that an issue has been fixed\n- do not invent facts\n- do not ask for sensitive information in a public reply\n- keep the reply short and polite\n- sensitive or high-risk replies must still be checked by a human before they are sent",
+        "hasOutputParser": true,
+        "messages": {
+          "messageValues": null
+        },
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        {},
+        {}
+      ],
+      "name": "Basic LLM Chain"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        {},
+        {}
+      ],
+      "name": "Google Gemini Chat Model"
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"review_id\": {\n      \"type\": \"string\"\n    },\n    \"sentiment\": {\n      \"type\": \"string\",\n      \"enum\": [\n        \"positive\",\n        \"neutral\",\n        \"negative\"\n      ]\n    },\n    \"category\": {\n      \"type\": \"string\",\n      \"enum\": [\n        \"call_quality\",\n        \"payment\",\n        \"account\",\n        \"pricing\",\n        \"technical_issue\",\n        \"feature_request\",\n        \"positive_feedback\",\n        \"other\"\n      ]\n    },\n    \"severity\": {\n      \"type\": \"string\",\n      \"enum\": [\n        \"low\",\n        \"medium\",\n        \"high\",\n        \"critical\"\n      ]\n    },\n    \"language\": {\n      \"type\": \"string\"\n    },\n    \"suggested_team\": {\n      \"type\": \"string\",\n      \"enum\": [\n        \"support\",\n        \"finance\",\n        \"product\",\n        \"operations\"\n      ]\n    },\n    \"summary\": {\n      \"type\": \"string\"\n    },\n    \"draft_reply\": {\n      \"type\": \"string\"\n    }\n  },\n  \"required\": [\n    \"review_id\",\n    \"sentiment\",\n    \"category\",\n    \"severity\",\n    \"language\",\n    \"suggested_team\",\n    \"summary\",\n    \"draft_reply\"\n  ],\n  \"additionalProperties\": false\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        {},
+        {}
+      ],
+      "name": "Structured Output Parser"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": {
+                  "leftValue": "={{ $json.output.severity }}",
+                  "rightValue": "low",
+                  "operator": {
+                    "type": "string",
+                    "operation": "equals"
+                  }
+                },
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": {
+                  "leftValue": "={{ $json.output.severity }}",
+                  "rightValue": "medium",
+                  "operator": {
+                    "type": "string",
+                    "operation": "equals"
+                  }
+                },
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": {
+                  "leftValue": "={{ $json.output.severity }}",
+                  "rightValue": "high",
+                  "operator": {
+                    "type": "string",
+                    "operation": "equals"
+                  }
+                },
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": {
+                  "leftValue": "={{ $json.output.severity }}",
+                  "rightValue": "critical",
+                  "operator": {
+                    "type": "string",
+                    "operation": "equals"
+                  }
+                },
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        {},
+        {}
+      ],
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": {
+            "name": "alert_message",
+            "value": "=🚨 Customer review needs priority attention  Review ID: {{$json.output.review_id}} Severity: {{$json.output.severity}} Category: {{$json.output.category}} Suggested team: {{$json.output.suggested_team}} Sentiment: {{$json.output.sentiment}}  Summary: {{$json.output.summary}}  Draft reply: {{$json.output.draft_reply}}  Please review before replying to the customer.",
+            "type": "string"
+          }
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        {},
+        {}
+      ],
+      "name": "Prepare Priority Review"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": {
+            "name": "Customer review for Support",
+            "value": "=Customer review for Support  Review ID: {{$json.output.review_id}} Category: {{$json.output.category}} Suggested team: {{$json.output.suggested_team}}  Summary: {{$json.output.summary}}  Draft reply: {{$json.output.draft_reply}}  Please review the draft before responding.",
+            "type": "string"
+          }
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        {},
+        {}
+      ],
+      "name": "Prepare Normal Support Review"
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#support-review",
+          "mode": "name"
+        },
+        "text": "={{ $json['Customer review for Support'] }}",
+        "otherOptions": {}
+      },
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        {},
+        {}
+      ],
+      "name": "Send a message"
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "support-alerts",
+          "mode": "name"
+        },
+        "text": "={{ $json.alert_message }}",
+        "otherOptions": {}
+      },
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        {},
+        {}
+      ],
+      "name": "Send a message1"
+    }
+  ],
+  "pinData": {},
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "nodeGroups": null,
+  "tags": null
+}

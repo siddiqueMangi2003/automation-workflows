@@ -1,0 +1,181 @@
+{
+  "name": "My workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": {
+            "triggerAtHour": 9
+          }
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        {},
+        {}
+      ],
+      "name": "Schedule Trigger",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "jsCode": "// Loop over input items and add a new field called 'myNewField' to the JSON of each one\nreturn [\n  {\n    json: {\n      reference_id: \"order_1001\",\n      internal_amount: 10000,\n      internal_currency: \"ZAR\",\n      internal_status: \"success\"\n    }\n  },\n  {\n    json: {\n      reference_id: \"order_1002\",\n      internal_amount: 20000,\n      internal_currency: \"ZAR\",\n      internal_status: \"success\"\n    }\n  },\n  {\n    json: {\n      reference_id: \"order_1003\",\n      internal_amount: 1500,\n      internal_currency: \"EUR\",\n      internal_status: \"success\"\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        {},
+        {}
+      ],
+      "name": "BigQuery Internal Data"
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "fieldsToMatchString": "reference_id",
+        "joinMode": "keepEverything",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        {},
+        {}
+      ],
+      "name": "Merge"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": {
+                  "leftValue": "={{ $json.reconciliation_status }}",
+                  "rightValue": "MATCH",
+                  "operator": {
+                    "type": "string",
+                    "operation": "equals"
+                  }
+                },
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": {
+                  "leftValue": "={{ $json.reconciliation_status }}",
+                  "rightValue": "MISMATCH",
+                  "operator": {
+                    "type": "string",
+                    "operation": "equals"
+                  }
+                },
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        {},
+        {}
+      ],
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": {
+            "name": "alert_message",
+            "value": "=Payment reconciliation mismatch  Reference: {{$json.reference_id}} Reason: {{$json.mismatch_reason}}  Provider amount: {{$json.provider_amount}} {{$json.provider_currency}} Internal amount: {{$json.internal_amount}} {{$json.internal_currency}}  Provider status: {{$json.provider_status}} Internal status: {{$json.internal_status}}",
+            "type": "string"
+          }
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        {},
+        {}
+      ],
+      "name": "prepare message"
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#finance-alerts"
+        },
+        "text": "={{ $json.alert_message }}",
+        "otherOptions": {}
+      },
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        {},
+        {}
+      ],
+      "name": "Send a message"
+    },
+    {
+      "parameters": {
+        "jsCode": "return [\n  {\n    json: {\n      intent_id: \"intent_001\",\n      reference_id: \"order_1001\",\n      provider_amount: 10000,\n      provider_currency: \"ZAR\",\n      provider_status: \"success\"\n    }\n  },\n  {\n    json: {\n      intent_id: \"intent_002\",\n      reference_id: \"order_1002\",\n      provider_amount: 25000,\n      provider_currency: \"ZAR\",\n      provider_status: \"success\"\n    }\n  },\n  {\n    json: {\n      intent_id: \"intent_003\",\n      reference_id: \"order_1003\",\n      provider_amount: 1500,\n      provider_currency: \"EUR\",\n      provider_status: \"success\"\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        {},
+        {}
+      ],
+      "name": "Payment Provider",
+      "retryOnFail": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Loop over input items and add a new field called 'myNewField' to the JSON of each one\nconst items = $input.all();\n\nreturn items.map(item => {\n  const d = item.json;\n\n  let reconciliation_status;\n  let mismatch_reason = [];\n\n  // Record exists only in BigQuery\n  if (d.provider_amount === undefined) {\n    reconciliation_status = \"MISMATCH\";\n    mismatch_reason.push(\"Missing from payment provider\");\n  }\n\n  // Record exists only in payment provider\n  else if (d.internal_amount === undefined) {\n    reconciliation_status = \"MISMATCH\";\n    mismatch_reason.push(\"Missing from internal records\");\n  }\n\n  else {\n    if (d.provider_amount !== d.internal_amount) {\n      mismatch_reason.push(\"Amount mismatch\");\n    }\n\n    if (d.provider_currency !== d.internal_currency) {\n      mismatch_reason.push(\"Currency mismatch\");\n    }\n\n    if (d.provider_status !== d.internal_status) {\n      mismatch_reason.push(\"Status mismatch\");\n    }\n\n    reconciliation_status =\n      mismatch_reason.length === 0 ? \"MATCH\" : \"MISMATCH\";\n  }\n\n  return {\n    json: {\n      ...d,\n      reconciliation_status,\n      mismatch_reason: mismatch_reason.join(\", \")\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        {},
+        {}
+      ],
+      "name": "reconcilation check"
+    }
+  ],
+  "pinData": {},
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "nodeGroups": null,
+  "tags": null
+}
